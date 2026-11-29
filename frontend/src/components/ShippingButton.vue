@@ -7,6 +7,8 @@ import { useAppStore } from "@/store/app";
 const props = defineProps<{
   invoiceId: string;
   countryCode: string;
+  // Country the parcel goes to, e.g. RE for a French address on Réunion
+  shipTo?: string | null;
   disabled?: boolean;
 }>();
 
@@ -20,10 +22,11 @@ const manual = computed(() =>
 );
 const manualDialog = ref(false);
 
-// Parcels to GB can be declared as a gift in the customs data, ask first
-const GIFT_COUNTRIES = new Set(["GB"]);
+// Parcels to these countries can be declared as a gift in the customs
+// data, ask first
+const GIFT_COUNTRIES = new Set(["GB", "RE"]);
 const askGift = computed(() =>
-  GIFT_COUNTRIES.has(props.countryCode?.toUpperCase()),
+  GIFT_COUNTRIES.has((props.shipTo || props.countryCode)?.toUpperCase()),
 );
 const giftDialog = ref(false);
 
