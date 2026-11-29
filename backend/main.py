@@ -113,6 +113,15 @@ async def payments_status():
     return {**payments.status(), "frontend": FRONTEND_VERSION}
 
 
+def ship_to(customer: dict | None) -> str | None:
+    """Country the parcel goes to, differs from the customer's country for
+    French overseas territories"""
+    try:
+        return destination(customer["countryCode"], customer.get("postalCode") or "")
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 @app.get("/api/invoices/{invoice_id}")
 async def get_invoice(invoice_id: str):
     async with await Invio.create() as invio:
@@ -122,6 +131,7 @@ async def get_invoice(invoice_id: str):
         invoice_data["customer"] = customer_data
 
         invoice_data["label"] = label_info(invoice_data.get("invoiceNumber"))
+        invoice_data["shipTo"] = ship_to(customer_data)
 
         return invoice_data
 
@@ -133,6 +143,7 @@ async def invoices():
         invoices = [json.loads(r["invoice_json"]) for r in rows]
         for i in invoices:
             i["label"] = label_info(i.get("invoiceNumber"))
+            i["shipTo"] = ship_to(i.get("customer"))
         invoices.sort(key=lambda x: x.get("invoiceNumber", 0), reverse=True)
         return {"invoices": invoices}
 
