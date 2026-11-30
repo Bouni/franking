@@ -88,6 +88,7 @@ function confirmCancelLabel(invoice_number: string) {
         :country-code="invoice.customer.countryCode"
         :disabled="!!invoice.label || invoice.status !== 'paid'"
         :invoice-id="invoice.id"
+        :ship-to="invoice.shipTo"
       />
 
       <ActionButton
