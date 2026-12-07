@@ -190,27 +190,27 @@ def invoice_email(invoice_data: dict, kind: str = "invoice") -> tuple[str, str]:
     )
 
 
-def _email_kind(data: dict, invoice_data: dict) -> str:
-    """invoice or reminder, a reminder only for unpaid sent invoices"""
+def _email_kind(data: dict, invoice_data: dict) -> tuple[str, JSONResponse | None]:
+    """invoice or reminder, a reminder only for unpaid sent invoices. The
+    response is the error to return, built from fixed texts only (no
+    exception messages, they could expose internals)."""
     kind = data.get("kind") or "invoice"
     if kind not in ("invoice", "reminder"):
-        raise ValueError("Unknown email kind")
-    if kind == "reminder" and invoice_data.get("status") not in REMINDER_STATUSES:
-        raise ValueError(
-            f"Invoice {invoice_data.get('invoiceNumber')} is "
-            f"{invoice_data.get('status')}, a reminder needs a sent unpaid invoice"
-        )
-    return kind
+        msg = "Unknown email kind"
+    elif kind == "reminder" and invoice_data.get("status") not in REMINDER_STATUSES:
+        msg = "A payment reminder can only be sent for unpaid sent invoices"
+    else:
+        return kind, None
+    return kind, JSONResponse({"success": False, "msg": msg}, status_code=400)
 
 
 @app.post("/api/invoices/email/preview")
 async def preview_invoice_email(data: dict):
     async with await Invio.create() as invio:
         invoice_data = await invio.get_invoice_data(data.get("invoice_id", ""))
-    try:
-        kind = _email_kind(data, invoice_data)
-    except ValueError as e:
-        return JSONResponse({"success": False, "msg": str(e)}, status_code=400)
+    kind, error = _email_kind(data, invoice_data)
+    if error is not None:
+        return error
     subject, body = invoice_email(invoice_data, kind)
     return JSONResponse(
         {
@@ -227,10 +227,9 @@ async def send_invoice_email(data: dict):
     invoice attached again"""
     async with await Invio.create() as invio:
         invoice_data = await invio.get_invoice_data(data.get("invoice_id", ""))
-        try:
-            kind = _email_kind(data, invoice_data)
-        except ValueError as e:
-            return JSONResponse({"success": False, "msg": str(e)}, status_code=400)
+        kind, error = _email_kind(data, invoice_data)
+        if error is not None:
+            return error
         subject, body = invoice_email(invoice_data, kind)
         # Text edited in the send dialog replaces the template
         if isinstance(data.get("subject"), str) and data["subject"].strip():
