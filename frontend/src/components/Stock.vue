@@ -184,9 +184,17 @@ async function removeExpected() {
                 class="mr-4 stock-chip"
                 :color="stockLook(p.stock).color"
                 :prepend-icon="stockLook(p.stock).icon"
+                :title="
+                  p.stock !== null && p.reserved !== null
+                    ? 'Available (reserved, still on the shelf)'
+                    : undefined
+                "
                 :variant="p.stock === null ? 'outlined' : 'flat'"
               >
                 {{ stockLook(p.stock).text }}
+                <template v-if="p.stock !== null && p.reserved !== null">
+                  ({{ p.reserved }})
+                </template>
               </v-chip>
             </template>
 
