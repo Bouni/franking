@@ -142,19 +142,41 @@ async function removeExpected() {
             :key="p.id"
             :title="p.name"
           >
-            <template v-if="p.expected" #subtitle>
-              <span :class="isOverdue(p) ? 'text-error' : undefined">
-                <v-icon icon="mdi-truck-delivery" size="small" />
-                {{ p.expected.quantity }} expected
-                <template v-if="p.expected.due">
-                  {{ isOverdue(p) ? "since" : "by" }}
-                  {{ formatDate(p.expected.due) }}
-                </template>
-              </span>
+            <template
+              v-if="(p.stock !== null && p.reserved !== null) || p.expected"
+              #subtitle
+            >
+              <div v-if="p.stock !== null && p.reserved !== null">
+                <span
+                  title="Ordered or invoiced, not marked complete yet: still on the shelf, but already subtracted from the stock"
+                >
+                  <v-icon
+                    icon="mdi-package-variant-closed-check"
+                    size="small"
+                  />
+                  {{ p.reserved }} reserved
+                </span>
+                ·
+                <span title="Invoices marked complete">
+                  <v-icon icon="mdi-truck-check" size="small" />
+                  {{ p.shipped }} shipped
+                </span>
+              </div>
 
-              <template v-if="p.expected.note">
-                · {{ p.expected.note }}
-              </template>
+              <div v-if="p.expected">
+                <span :class="isOverdue(p) ? 'text-error' : undefined">
+                  <v-icon icon="mdi-truck-delivery" size="small" />
+                  {{ p.expected.quantity }} expected
+                  <template v-if="p.expected.due">
+                    {{ isOverdue(p) ? "since" : "by" }}
+                    {{ formatDate(p.expected.due) }}
+                  </template>
+                </span>
+
+                <template v-if="p.expected.note">
+                  · {{ p.expected.note }}
+                </template>
+              </div>
             </template>
 
             <template #prepend>

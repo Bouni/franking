@@ -117,6 +117,28 @@ class InvioDB:
             rows = await cursor.fetchall()
             return [dict(row) for row in rows]
 
+    async def invoice_statuses(self) -> dict[str, str]:
+        """Status per invoice id"""
+        if self._conn is None:
+            raise RuntimeError("InvioDB must be used inside 'async with'")
+        async with self._conn.execute("SELECT id, status FROM invoices") as cursor:
+            return {row["id"]: row["status"] for row in await cursor.fetchall()}
+
+    async def invoices_version(self) -> str:
+        """Changes whenever an invoice is added, deleted, edited or changes
+        its status, cheap enough to poll"""
+        if self._conn is None:
+            raise RuntimeError("InvioDB must be used inside 'async with'")
+        sql = """
+            SELECT (SELECT count(*) FROM invoices),
+                   (SELECT max(updated_at) FROM invoices),
+                   (SELECT count(*) FROM invoice_status_history),
+                   (SELECT max(changed_at) FROM invoice_status_history)
+        """
+        async with self._conn.execute(sql) as cursor:
+            row = await cursor.fetchone()
+            return "|".join(str(v) for v in row)
+
 
 class Invio:
     def __init__(self, token: str):
