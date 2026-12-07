@@ -15,7 +15,8 @@ A [invio](https://github.com/kittendevv/Invio) sidecar project that allows me to
   - the default method can be overridden per invoice
   - the tracking link is emailed to the customer, the text is editable in the Settings tab (`{tracking_link}` marks where the link goes)
   - the shipment status is checked every 5 minutes (`TRACKING_CHECK_INTERVAL`), shown in the invoice list and sent as ntfy notification when it changes
-- the texts of the invoice and tracking emails are editable in the Settings tab, with placeholders like `{name}` and `{invoice_number}`
+- sending an invoice that already went out asks whether to send it again or a payment reminder (only for unpaid invoices, with its own text and the invoice attached again, the status stays unchanged)
+- the texts of the invoice, payment reminder and tracking emails are editable in the Settings tab, with placeholders like `{name}` and `{invoice_number}`
 - print the DHL labels on a Brother QL-1110NWB (DK-11247, 103x164mm)
 - print the invoice on paper
 - Integration with PayPal and Sparkasse (via FinTS) to fetch the latest payment data and update the payment status with that data

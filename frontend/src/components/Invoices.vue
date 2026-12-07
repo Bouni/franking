@@ -249,15 +249,56 @@
       </template>
     </v-data-iterator>
 
+    <v-dialog v-model="choiceDialog" max-width="480">
+      <v-card
+        prepend-icon="mdi-email-sync"
+        :subtitle="`Already sent, status ${sendInvoiceItem?.status}`"
+        :title="`Invoice ${sendInvoiceItem?.invoiceNumber ?? ''}`"
+      >
+        <v-card-text>
+          Send the invoice again, or a payment reminder?
+
+          <div v-if="!canRemind" class="text-caption mt-2">
+            A payment reminder is only possible for unpaid invoices (sent or
+            overdue).
+          </div>
+        </v-card-text>
+
+        <v-card-actions class="flex-wrap">
+          <v-btn @click="choiceDialog = false">Cancel</v-btn>
+          <v-spacer />
+
+          <v-btn
+            color="#1982c4"
+            prepend-icon="mdi-email-sync"
+            variant="outlined"
+            @click="openEmail('invoice')"
+          >
+            Send again
+          </v-btn>
+
+          <v-btn
+            color="#d95d0f"
+            :disabled="!canRemind"
+            prepend-icon="mdi-email-alert"
+            variant="flat"
+            @click="openEmail('reminder')"
+          >
+            Reminder
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-dialog v-model="sendDialog" :fullscreen="xs" max-width="760">
       <v-card
-        :prepend-icon="isResend ? 'mdi-email-sync' : 'mdi-email-fast'"
+        :prepend-icon="dialogLook.icon"
         :subtitle="`To ${email.recipient ?? sendInvoiceItem?.customer?.email}`"
-        :title="`${isResend ? 'Send invoice again' : 'Send invoice'} ${sendInvoiceItem?.invoiceNumber ?? ''}`"
+        :title="`${dialogLook.title} ${sendInvoiceItem?.invoiceNumber ?? ''}`"
       >
         <v-card-text>
           <v-alert
-            v-if="isResend"
+            v-if="isResend && emailKind === 'invoice'"
             class="mb-4"
             density="compact"
             type="warning"
@@ -295,7 +336,7 @@
             variant="flat"
             @click="confirmSend"
           >
-            {{ isResend ? "Send again" : "Send" }}
+            {{ dialogLook.button }}
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -322,7 +363,11 @@ import {
   statusColor,
   statusColors,
 } from "@/invoice";
-import { type InvoiceEmail, useAppStore } from "@/store/app";
+import {
+  type InvoiceEmail,
+  type InvoiceEmailKind,
+  useAppStore,
+} from "@/store/app";
 
 const appStore = useAppStore();
 const { isLoading, invoices } = storeToRefs(appStore);
@@ -344,21 +389,58 @@ const loading = computed(
     (isLoading.value === null && invoices.value.length === 0),
 );
 
-// Show the email before sending, so subject and text can be adjusted, and
-// warn when the invoice already went out
+// Show the email before sending, so subject and text can be adjusted. An
+// invoice that already went out asks first whether to send it again or a
+// payment reminder (with its own text, also with the invoice attached)
 const sendDialog = ref(false);
+const choiceDialog = ref(false);
 const sendInvoiceItem = ref<any>(null);
+const emailKind = ref<InvoiceEmailKind>("invoice");
 const email = ref<InvoiceEmail>({ subject: "", body: "" });
 const isResend = computed(
   () => !!sendInvoiceItem.value && sendInvoiceItem.value.status !== "draft",
 );
+// Reminders only for invoices that are sent but not paid
+const canRemind = computed(() =>
+  ["sent", "overdue"].includes(sendInvoiceItem.value?.status),
+);
+
+const dialogLook = computed(() => {
+  if (emailKind.value === "reminder") {
+    return {
+      icon: "mdi-email-alert",
+      title: "Payment reminder",
+      button: "Send reminder",
+    };
+  }
+  return isResend.value
+    ? {
+        icon: "mdi-email-sync",
+        title: "Send invoice again",
+        button: "Send again",
+      }
+    : { icon: "mdi-email-fast", title: "Send invoice", button: "Send" };
+});
 
 async function requestSendInvoice(invoice: any) {
-  const preview = await previewInvoiceEmail(invoice.id);
+  sendInvoiceItem.value = invoice;
+  if (invoice.status === "draft") {
+    await openEmail("invoice");
+  } else {
+    choiceDialog.value = true;
+  }
+}
+
+async function openEmail(kind: InvoiceEmailKind) {
+  choiceDialog.value = false;
+  if (!sendInvoiceItem.value) {
+    return;
+  }
+  const preview = await previewInvoiceEmail(sendInvoiceItem.value.id, kind);
   if (!preview) {
     return;
   }
-  sendInvoiceItem.value = invoice;
+  emailKind.value = kind;
   email.value = preview;
   sendDialog.value = true;
 }
@@ -366,7 +448,7 @@ async function requestSendInvoice(invoice: any) {
 function confirmSend() {
   sendDialog.value = false;
   if (sendInvoiceItem.value) {
-    sendInvoice(sendInvoiceItem.value.id, email.value);
+    sendInvoice(sendInvoiceItem.value.id, email.value, emailKind.value);
   }
 }
 

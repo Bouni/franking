@@ -28,6 +28,8 @@ export interface LoadingState {
 export interface Settings {
   invoice_email_subject: string;
   invoice_email_body: string;
+  reminder_email_subject: string;
+  reminder_email_body: string;
   tracking_email_enabled: boolean;
   tracking_email_subject: string;
   tracking_email_body: string;
@@ -69,6 +71,9 @@ export interface Stock {
   products: StockProduct[];
   history: StockEntry[];
 }
+
+// "reminder": payment reminder for a sent invoice, with the invoice attached
+export type InvoiceEmailKind = "invoice" | "reminder";
 
 export interface InvoiceEmail {
   subject: string;
@@ -306,6 +311,7 @@ export const useAppStore = defineStore("app", () => {
 
   async function previewInvoiceEmail(
     invoice_id: string,
+    kind: InvoiceEmailKind = "invoice",
   ): Promise<InvoiceEmail | null> {
     // Shown as loading send button while the text is fetched
     isLoading.value = { id: invoice_id, action: "sendInvoice" };
@@ -313,11 +319,12 @@ export const useAppStore = defineStore("app", () => {
     try {
       const response = await api.post(`/invoices/email/preview`, {
         invoice_id,
+        kind,
       });
       return response.data;
     } catch (error: any) {
       showToast(
-        `Error loading email text: ${error.message || "Error loading email text"}`,
+        `Error loading email text: ${error.response?.data?.msg || error.message || "Error loading email text"}`,
         "#ff595e",
         10,
       );
@@ -327,7 +334,12 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function sendInvoice(invoice_id: string, email?: InvoiceEmail) {
+  async function sendInvoice(
+    invoice_id: string,
+    email?: InvoiceEmail,
+    kind: InvoiceEmailKind = "invoice",
+  ) {
+    const what = kind === "reminder" ? "payment reminder" : "invoice";
     isLoading.value = { id: invoice_id, action: "sendInvoice" };
 
     try {
@@ -335,21 +347,28 @@ export const useAppStore = defineStore("app", () => {
         invoice_id,
         subject: email?.subject,
         body: email?.body,
+        kind,
       });
       const invoice = invoices.value.find((inv) => inv.id === invoice_id);
       if (response.data.debug) {
-        showToast("Dry run (DEBUG): invoice email NOT sent", "#ffca3a", 5);
+        showToast(`Dry run (DEBUG): ${what} email NOT sent`, "#ffca3a", 5);
       } else if (invoice) {
         if (invoice.status === "draft") {
           invoice.status = "sent";
         }
-        showToast("Successfully sent Invoice!", "#8ac926", 3);
+        showToast(
+          kind === "reminder"
+            ? "Successfully sent payment reminder!"
+            : "Successfully sent Invoice!",
+          "#8ac926",
+          3,
+        );
       } else {
         showToast("Invoice not found", "#ff595e", 10);
       }
     } catch (error: any) {
       showToast(
-        `Error sending Invoice: ${error.message || "Error sending Invoice"}`,
+        `Error sending ${what}: ${error.response?.data?.msg || error.message}`,
         "#ff595e",
         10,
       );

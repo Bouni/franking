@@ -66,6 +66,24 @@ DEFAULTS = {
 
         P.S. Sorry to those of you who are non german speakers, my invoicing software is limited when it comes to localization and you might get the invoice not in yor language but in german or english 😅
         """).strip(),
+    "reminder_email_subject": "Payment reminder: invoice {invoice_number} (BSH-Board)",
+    "reminder_email_body": textwrap.dedent("""
+        Hi {name},
+
+        ich habe für die Rechnung {invoice_number} noch keine Zahlung erhalten.
+        Die Rechnung hängt nochmal an, sie beinhaltet die Zahlungsinformationen für Banküberweisungen und PayPal.
+        Falls du schon bezahlt hast, ist diese Mail hinfällig, dann melde dich gern kurz bei mir.
+
+        -------------------------------------------------------------------------------------
+
+        I haven't received a payment for the invoice {invoice_number} yet.
+        Attached you find the invoice again, it contains the payment info for bank transfer as well as for PayPal.
+        If you already paid, please ignore this email or let me know.
+
+        -------------------------------------------------------------------------------------
+
+        Bouni
+        """).strip(),
     "tracking_email_enabled": True,
     "tracking_email_subject": "Your order {invoice_number} has been shipped (BSH-Board)",
     "tracking_email_body": textwrap.dedent("""

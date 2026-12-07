@@ -172,24 +172,46 @@ async def print_invoice(data: dict):
     return JSONResponse({"success": True})
 
 
-def invoice_email(invoice_data: dict) -> tuple[str, str]:
-    """Subject and text of the invoice email, from the template in the settings"""
+# Statuses a payment reminder can be sent for, sent but not paid yet
+REMINDER_STATUSES = {"sent", "overdue"}
+
+
+def invoice_email(invoice_data: dict, kind: str = "invoice") -> tuple[str, str]:
+    """Subject and text of the invoice or payment reminder email, from the
+    template in the settings"""
     config = settings.load()
     values = {
         "name": (invoice_data.get("customer") or {}).get("name"),
         "invoice_number": invoice_data.get("invoiceNumber"),
     }
     return (
-        settings.render(config["invoice_email_subject"], values),
-        settings.render(config["invoice_email_body"], values),
+        settings.render(config[f"{kind}_email_subject"], values),
+        settings.render(config[f"{kind}_email_body"], values),
     )
+
+
+def _email_kind(data: dict, invoice_data: dict) -> str:
+    """invoice or reminder, a reminder only for unpaid sent invoices"""
+    kind = data.get("kind") or "invoice"
+    if kind not in ("invoice", "reminder"):
+        raise ValueError("Unknown email kind")
+    if kind == "reminder" and invoice_data.get("status") not in REMINDER_STATUSES:
+        raise ValueError(
+            f"Invoice {invoice_data.get('invoiceNumber')} is "
+            f"{invoice_data.get('status')}, a reminder needs a sent unpaid invoice"
+        )
+    return kind
 
 
 @app.post("/api/invoices/email/preview")
 async def preview_invoice_email(data: dict):
     async with await Invio.create() as invio:
         invoice_data = await invio.get_invoice_data(data.get("invoice_id", ""))
-    subject, body = invoice_email(invoice_data)
+    try:
+        kind = _email_kind(data, invoice_data)
+    except ValueError as e:
+        return JSONResponse({"success": False, "msg": str(e)}, status_code=400)
+    subject, body = invoice_email(invoice_data, kind)
     return JSONResponse(
         {
             "subject": subject,
@@ -201,9 +223,15 @@ async def preview_invoice_email(data: dict):
 
 @app.post("/api/invoices/email")
 async def send_invoice_email(data: dict):
+    """Send the invoice, or with kind "reminder" a payment reminder with the
+    invoice attached again"""
     async with await Invio.create() as invio:
         invoice_data = await invio.get_invoice_data(data.get("invoice_id", ""))
-        subject, body = invoice_email(invoice_data)
+        try:
+            kind = _email_kind(data, invoice_data)
+        except ValueError as e:
+            return JSONResponse({"success": False, "msg": str(e)}, status_code=400)
+        subject, body = invoice_email(invoice_data, kind)
         # Text edited in the send dialog replaces the template
         if isinstance(data.get("subject"), str) and data["subject"].strip():
             subject = data["subject"].strip()
@@ -213,14 +241,16 @@ async def send_invoice_email(data: dict):
         if DEBUG:
             recipient = (invoice_data.get("customer") or {}).get("email")
             logging.info(
-                f"DEBUG active, invoice email not sent: '{subject}' to {recipient} "
+                f"DEBUG active, {kind} email not sent: '{subject}' to {recipient} "
                 f"({len(invoice_pdf)} bytes PDF), status unchanged"
             )
             return JSONResponse({"success": True, "debug": True})
         m = Mail(subject, body, invoice_data, invoice_pdf)
         await m.send_invoice()
+        if kind == "reminder":
+            logging.info(f"Payment reminder for {invoice_data.get('invoiceNumber')}")
         # Re-sending must not move a paid/complete invoice back to "sent"
-        if invoice_data.get("status") == "draft":
+        elif invoice_data.get("status") == "draft":
             await invio.set_status_sent(data.get("invoice_id"))
     return JSONResponse({"success": True})
 
