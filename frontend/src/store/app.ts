@@ -49,6 +49,10 @@ export interface StockProduct {
   stock: number | null;
   // null: no delivery expected
   expected: ExpectedDelivery | null;
+  // Pieces of invoices marked complete, null: invoice statuses unavailable
+  shipped: number | null;
+  // Pieces of invoices not complete yet, already subtracted from stock
+  reserved: number | null;
 }
 
 export interface StockEntry {
@@ -267,6 +271,8 @@ export const useAppStore = defineStore("app", () => {
       if (invoice) {
         Object.assign(invoice, response.data);
         showToast("Successfully marked Invoice as complete!", "#8ac926", 3);
+        // Complete invoices count as shipped instead of reserved
+        refreshStock();
       } else {
         showToast("Invoice not found", "#ff595e", 10);
       }

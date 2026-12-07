@@ -4,7 +4,8 @@ starts per product with its first booking.
 
 Stock goes down when an order is placed in the order form, and when an
 invoice created in Invio leaves draft (background check). It goes back up
-when such an invoice gets voided.
+when such an invoice gets voided. The background check runs as soon as an
+invoice changes in Invio, and every STOCK_CHECK_INTERVAL seconds anyway.
 
 A product can have an expected delivery, a reminder that more is on the
 way. Booking in goods for the product clears it."""
@@ -18,7 +19,7 @@ from dotenv import load_dotenv
 
 import db
 import payments
-from invio import Invio
+from invio import Invio, InvioDB
 from ntfy import send_notification
 
 load_dotenv()
@@ -29,6 +30,9 @@ DEBUG = os.getenv("DEBUG", default="False").lower() in ("true", "1", "t")
 STOCK_CHECK_INTERVAL = int(
     os.getenv("STOCK_CHECK_INTERVAL", default="0" if DEBUG else "300")
 )
+
+# How often Invio's database is looked at for changed invoices
+INVOICE_WATCH_INTERVAL = int(os.getenv("INVOICE_WATCH_INTERVAL", default="30"))
 
 # Invoice statuses that count as sold, draft doesn't
 COUNTED_STATUSES = {"sent", "paid", "complete", "overdue"}
@@ -134,6 +138,17 @@ def expect(product_id: str, quantity: int | None, due: str | None, note: str = "
             "INSERT OR REPLACE INTO expected VALUES (?, ?, ?, ?)",
             (product_id, quantity, due, note),
         )
+
+
+def booked_items() -> list[dict]:
+    """Pieces per product and invoice that were subtracted and not
+    returned (voided), to tell reserved from shipped ones"""
+    with _db() as con:
+        rows = con.execute(
+            "SELECT invoice_id, it.product_id, it.quantity FROM invoice_items it "
+            "JOIN invoices i USING (invoice_id) WHERE i.restored = 0"
+        )
+        return [dict(r) for r in rows]
 
 
 def history(limit: int = 200) -> list[dict]:
@@ -374,3 +389,36 @@ async def stock_check_loop():
             await check_invoices()
         except Exception as e:  # noqa: BLE001 - keep checking next time
             logging.error(f"Stock check failed: {e}")
+
+
+async def invoice_watch_loop():
+    """Background task, started with the app: when an invoice changes in
+    Invio, book the stock right away and let the open pages reload (the
+    reserved and shipped pieces follow the invoice status)"""
+    if INVOICE_WATCH_INTERVAL <= 0:
+        logging.info("Invoice watch disabled")
+        return
+    logging.info(f"Invoices watched for changes every {INVOICE_WATCH_INTERVAL} s")
+    version = None
+    failing = False
+    while True:
+        try:
+            async with InvioDB() as invio_db:
+                current = await invio_db.invoices_version()
+            failing = False
+        except Exception as e:  # noqa: BLE001 - keep watching
+            # Only once until it works again, not every few seconds
+            if not failing:
+                logging.error(f"Invoice watch failed: {e}")
+            failing = True
+            current = version
+        if version is not None and current != version:
+            # The check books real invoices, off where the stock check is
+            if STOCK_CHECK_INTERVAL > 0:
+                try:
+                    await check_invoices()
+                except Exception as e:  # noqa: BLE001 - the regular check retries
+                    logging.error(f"Stock check failed: {e}")
+            payments.mark_changed()
+        version = current
+        await asyncio.sleep(INVOICE_WATCH_INTERVAL)

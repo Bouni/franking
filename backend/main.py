@@ -57,6 +57,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(payment_check_loop()),
         asyncio.create_task(tracking_check_loop()),
         asyncio.create_task(stock.stock_check_loop()),
+        asyncio.create_task(stock.invoice_watch_loop()),
     ]
     yield
     for task in tasks:
@@ -564,9 +565,31 @@ async def _goods() -> dict:
     }
 
 
-def _stock_response(goods: dict) -> dict:
+async def _shipped_and_reserved() -> tuple[dict[str, int], dict[str, int]] | None:
+    """Pieces of the booked invoices per product: shipped once the invoice
+    is marked complete in Invio, reserved (subtracted, but still on the
+    shelf) until then. None when Invio's database can't be read."""
+    try:
+        async with InvioDB() as invio_db:
+            statuses = await invio_db.invoice_statuses()
+    except Exception as e:  # noqa: BLE001 - the stock is shown without them
+        logging.error(f"Invoice statuses for the stock failed: {e}")
+        return None
+    shipped: dict[str, int] = {}
+    reserved: dict[str, int] = {}
+    for item in stock.booked_items():
+        complete = statuses.get(item["invoice_id"]) == "complete"
+        target = shipped if complete else reserved
+        target[item["product_id"]] = (
+            target.get(item["product_id"], 0) + item["quantity"]
+        )
+    return shipped, reserved
+
+
+async def _stock_response(goods: dict) -> dict:
     levels = stock.levels()
     expected = stock.expected()
+    shipped, reserved = await _shipped_and_reserved() or (None, None)
     return {
         "products": [
             {
@@ -576,6 +599,9 @@ def _stock_response(goods: dict) -> dict:
                 "stock": levels.get(p["id"]),
                 # None: no delivery expected
                 "expected": expected.get(p["id"]),
+                # None: Invio's invoice statuses unavailable
+                "shipped": shipped.get(p["id"], 0) if shipped is not None else None,
+                "reserved": reserved.get(p["id"], 0) if reserved is not None else None,
             }
             for p in goods.values()
         ],
@@ -585,7 +611,7 @@ def _stock_response(goods: dict) -> dict:
 
 @app.get("/api/stock")
 async def get_stock():
-    return _stock_response(await _goods())
+    return await _stock_response(await _goods())
 
 
 def _stock_request(data: dict, goods: dict, allow_none: bool) -> tuple:
@@ -613,7 +639,7 @@ async def stock_receive(data: dict):
     except stock.StockError as e:
         return JSONResponse({"success": False, "msg": e.user_message}, status_code=400)
     payments.mark_changed()
-    return _stock_response(goods)
+    return await _stock_response(goods)
 
 
 @app.post("/api/stock/expect")
@@ -633,7 +659,7 @@ async def stock_expect(data: dict):
     except stock.StockError as e:
         return JSONResponse({"success": False, "msg": e.user_message}, status_code=400)
     payments.mark_changed()
-    return _stock_response(goods)
+    return await _stock_response(goods)
 
 
 @app.post("/api/stock/correct")
@@ -647,7 +673,7 @@ async def stock_correct(data: dict):
     except stock.StockError as e:
         return JSONResponse({"success": False, "msg": e.user_message}, status_code=400)
     payments.mark_changed()
-    return _stock_response(goods)
+    return await _stock_response(goods)
 
 
 def _bookkeeping_error(e: bookkeeping.BookkeepingError) -> JSONResponse:
