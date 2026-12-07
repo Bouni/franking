@@ -13,6 +13,8 @@ const { fetchSettings, saveSettings } = store;
 const form = ref<Settings>({
   invoice_email_subject: "",
   invoice_email_body: "",
+  reminder_email_subject: "",
+  reminder_email_body: "",
   tracking_email_enabled: true,
   tracking_email_subject: "",
   tracking_email_body: "",
@@ -25,6 +27,8 @@ watch(
       form.value = {
         invoice_email_subject: s.invoice_email_subject,
         invoice_email_body: s.invoice_email_body,
+        reminder_email_subject: s.reminder_email_subject,
+        reminder_email_body: s.reminder_email_body,
         tracking_email_enabled: s.tracking_email_enabled,
         tracking_email_subject: s.tracking_email_subject,
         tracking_email_body: s.tracking_email_body,
@@ -54,6 +58,22 @@ const linkMissing = computed(
           <EmailTemplate
             v-model:body="form.invoice_email_body"
             v-model:subject="form.invoice_email_subject"
+            :placeholders="settings?.invoice_placeholders ?? {}"
+          />
+        </v-card-text>
+      </v-card>
+
+      <v-card
+        class="mt-4"
+        :loading="isLoading?.action === 'fetchSettings'"
+        prepend-icon="mdi-email-alert"
+        subtitle="Sent for unpaid invoices that already went out, with the invoice PDF attached again"
+        title="Payment reminder email"
+      >
+        <v-card-text>
+          <EmailTemplate
+            v-model:body="form.reminder_email_body"
+            v-model:subject="form.reminder_email_subject"
             :placeholders="settings?.invoice_placeholders ?? {}"
           />
         </v-card-text>

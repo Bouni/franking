@@ -40,7 +40,11 @@ function confirmCancelLabel(invoice_number: string) {
         color="#1982c4"
         :disabled="!invoice.customer.email"
         icon="mdi-email-fast"
-        tooltip="Send invoice as e-mail"
+        :tooltip="
+          invoice.status === 'draft'
+            ? 'Send invoice as e-mail'
+            : 'Send invoice again or a payment reminder'
+        "
         @click="emit('send', invoice)"
       />
 
