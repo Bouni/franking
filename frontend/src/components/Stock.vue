@@ -186,15 +186,16 @@ async function removeExpected() {
                 :prepend-icon="stockLook(p.stock).icon"
                 :title="
                   p.stock !== null && p.reserved !== null
-                    ? 'Available (reserved, still on the shelf)'
+                    ? 'On the shelf (available + reserved)'
                     : undefined
                 "
                 :variant="p.stock === null ? 'outlined' : 'flat'"
               >
-                {{ stockLook(p.stock).text }}
                 <template v-if="p.stock !== null && p.reserved !== null">
-                  ({{ p.reserved }})
+                  {{ p.stock + p.reserved }} ({{ p.stock }} + {{ p.reserved }})
                 </template>
+
+                <template v-else>{{ stockLook(p.stock).text }}</template>
               </v-chip>
             </template>
 
