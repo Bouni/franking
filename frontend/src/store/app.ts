@@ -104,7 +104,7 @@ export const useAppStore = defineStore("app", () => {
   }
 
   function showToast(text: string, color: string, duration: number) {
-    Toastify({
+    const toast = Toastify({
       text,
       duration: duration * 1000,
       gravity: "bottom",
@@ -112,8 +112,12 @@ export const useAppStore = defineStore("app", () => {
       style: {
         background: color,
         color: "#000",
+        cursor: "pointer",
       },
-    }).showToast();
+      // Dismiss the toast when it is clicked
+      onClick: () => toast.hideToast(),
+    });
+    toast.showToast();
   }
 
   async function fetchInvoices() {
