@@ -56,6 +56,16 @@ def alpha_2(country: str) -> str:
     raise ValueError(f"Unknown country code {country}")
 
 
+def state_province_code(country: str, region: str) -> str:
+    """Sendcloud wants the ISO 3166-2 code with the country prefix (CA-BC),
+    the order form stores the region without it (BC)"""
+    country = alpha_2(country)
+    region = region.strip().upper()
+    if region.startswith(f"{country}-"):
+        return region
+    return f"{country}-{region}"
+
+
 # French overseas territories have French postcodes, but DHL and Sendcloud
 # treat them as countries of their own, and they are outside the EU VAT area
 # (customs declaration needed). Saint-Barthélemy and Saint-Martin share the
@@ -333,7 +343,9 @@ class Sendcloud:
             "label_details": {"mime_type": "image/png", "dpi": 300},
         }
         if receiver.region:
-            payload["to_address"]["state_province_code"] = receiver.region
+            payload["to_address"]["state_province_code"] = state_province_code(
+                receiver.country, receiver.region
+            )
         if receiver.phone:
             payload["to_address"]["phone_number"] = receiver.phone
         if receiver.email:
