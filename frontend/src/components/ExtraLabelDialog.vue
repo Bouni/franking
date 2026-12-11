@@ -1,28 +1,23 @@
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
-import dhlIcon from "@/assets/DHL.svg";
 import { useAppStore } from "@/store/app";
 
-// Another label to the customer of an invoice, for goods sent later without
-// an invoice of their own (e.g. a missing part)
+// Buys another label to the customer of an invoice, for goods sent later
+// without an invoice of their own (e.g. a missing part). Opened by the DHL
+// button (ShippingButton).
 const props = defineProps<{
   invoice: any;
 }>();
 
-// No DHL product via Sendcloud for these countries, see ShippingButton
-const MANUAL_COUNTRIES = new Set(["US"]);
-const manual = computed(() =>
-  MANUAL_COUNTRIES.has(props.invoice.customer?.countryCode?.toUpperCase()),
-);
+const dialog = defineModel<boolean>({ default: false });
 
 const { xs } = useDisplay();
 const store = useAppStore();
 const { stock, isLoading } = storeToRefs(store);
 const { fetchStock, createExtraLabel } = store;
 
-const dialog = ref(false);
 // Pieces to send per product id
 const quantities = ref<Record<string, number>>({});
 
@@ -50,12 +45,13 @@ const saving = computed(
     isLoading.value?.id === props.invoice.id,
 );
 
-function open() {
-  quantities.value = {};
-  dialog.value = true;
-  // Always reload, the goods or their stock may have changed
-  fetchStock();
-}
+watch(dialog, (open) => {
+  if (open) {
+    quantities.value = {};
+    // Always reload, the goods or their stock may have changed
+    fetchStock();
+  }
+});
 
 async function purchase() {
   if (await createExtraLabel(props.invoice.id, items.value)) {
@@ -65,39 +61,6 @@ async function purchase() {
 </script>
 
 <template>
-  <!-- The DHL button of the invoice label, with a plus -->
-  <v-tooltip
-    location="top"
-    :text="
-      manual
-        ? 'No extra labels to this country, buy the label manually'
-        : 'Extra shipping label, for goods sent later without an invoice'
-    "
-  >
-    <template #activator="{ props: tooltipProps }">
-      <v-badge
-        color="#d40511"
-        icon="mdi-plus"
-        :model-value="!manual"
-        offset-x="6"
-        offset-y="6"
-      >
-        <v-btn
-          v-bind="tooltipProps"
-          class="ma-1 dhl-button"
-          color="#ffcc00"
-          :disabled="manual"
-          icon
-          :loading="saving"
-          variant="flat"
-          @click="open"
-        >
-          <v-img alt="DHL" :src="dhlIcon" width="34" />
-        </v-btn>
-      </v-badge>
-    </template>
-  </v-tooltip>
-
   <v-dialog v-model="dialog" :fullscreen="xs" max-width="520" scrollable>
     <v-card
       prepend-icon="mdi-package-variant-plus"
@@ -166,12 +129,3 @@ async function purchase() {
     </v-card>
   </v-dialog>
 </template>
-
-<style scoped>
-/* Same look as the DHL button in ShippingButton when disabled */
-.dhl-button.v-btn--disabled {
-  background: #ffcc00 !important;
-  filter: grayscale(0.85);
-  opacity: 0.6;
-}
-</style>

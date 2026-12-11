@@ -32,6 +32,7 @@ from sendcloud import (
     Sendcloud,
     SendcloudError,
     apply_product_data,
+    cancel_deadline,
     destination,
     needs_customs,
     parcel_weight,
@@ -91,7 +92,15 @@ def label_info(invoice_number) -> dict | None:
         return None
     if not png.is_file():
         return None
-    return json.loads(meta.read_text()) if meta.is_file() else {}
+    info = json.loads(meta.read_text()) if meta.is_file() else {}
+    # Older labels have no creation time, the image was written with it
+    created = (
+        datetime.fromisoformat(info["created"])
+        if info.get("created")
+        else datetime.fromtimestamp(png.stat().st_mtime, UTC)
+    )
+    info["cancel_until"] = cancel_deadline(created).isoformat()
+    return info
 
 
 # Extra labels of an invoice, for goods sent later without an invoice of
@@ -473,7 +482,7 @@ async def create_shipping_label(data: dict):
             "success": True,
             "msg": f"Shipping label {code} ({weight_g} g"
             f"{', gift' if gift else ''}) created",
-            "label": meta,
+            "label": label_info(invoice_number),
             "tracking_email": tracking_email,
         }
     )
@@ -573,7 +582,7 @@ async def create_extra_label(data: dict):
             "success": True,
             "msg": f"Extra shipping label {code} ({weight_g} g"
             f"{', gift' if gift else ''}) created",
-            "label": {**meta, "id": label_id},
+            "label": {**label_info(label_id), "id": label_id},
             "tracking_email": tracking_email,
         }
     )
@@ -654,7 +663,8 @@ async def print_shipping(data: dict):
     if result:
         # Shown in the app, labels printed already are marked there
         printed = datetime.now(UTC).isoformat()
-        meta = label_info(invoice_number) or {}
+        meta_file = label_file(invoice_number, ".json")
+        meta = json.loads(meta_file.read_text()) if meta_file.is_file() else {}
         meta["printed"] = printed
         label_file(invoice_number, ".json").write_text(json.dumps(meta))
         return JSONResponse(
