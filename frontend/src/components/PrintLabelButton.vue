@@ -72,9 +72,23 @@ const tooltip = computed(() => {
     : "Print shipping label";
 });
 
+// Printing a label twice is usually a mistake, ask first
+function print(label: PrintableLabel) {
+  if (
+    label.printed &&
+    !window.confirm(
+      `${label.title} (${label.subtitle}) was already printed on ` +
+        `${formatDateTime(label.printed)}. Print it again?`,
+    )
+  ) {
+    return;
+  }
+  printLabel(label.id);
+}
+
 function click() {
   if (labels.value.length === 1) {
-    printLabel(labels.value[0]!.id);
+    print(labels.value[0]!);
   }
 }
 </script>
@@ -114,7 +128,7 @@ function click() {
         :key="label.id"
         :subtitle="label.subtitle"
         :title="label.title"
-        @click="printLabel(label.id)"
+        @click="print(label)"
       >
         <template #prepend>
           <v-icon
