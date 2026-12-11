@@ -16,6 +16,7 @@ export interface LoadingState {
     | "sendInvoice"
     | "printLabel"
     | "createLabel"
+    | "createExtraLabel"
     | "cancelLabel"
     | "updatePayments"
     | "fetchSettings"
@@ -79,6 +80,12 @@ export interface InvoiceEmail {
   subject: string;
   body: string;
   recipient?: string;
+}
+
+export interface ExtraLabelItem {
+  productId: string;
+  description?: string;
+  quantity: number;
 }
 
 export interface Outstanding {
@@ -465,6 +472,51 @@ export const useAppStore = defineStore("app", () => {
     fetchOutstanding();
   }
 
+  // Another label to the customer of an invoice, for goods sent later
+  // without an invoice of their own
+  async function createExtraLabel(invoice_id: string, items: ExtraLabelItem[]) {
+    isLoading.value = { id: invoice_id, action: "createExtraLabel" };
+    let ok = false;
+    try {
+      const response = await api.post("/shipping/extra-label", {
+        invoice_id,
+        items,
+      });
+      if (!response.data.success) {
+        throw new Error(response.data.msg);
+      }
+      const invoice = invoices.value.find((inv) => inv.id === invoice_id);
+      if (invoice) {
+        invoice.extraLabels = [
+          ...(invoice.extraLabels ?? []),
+          response.data.label,
+        ];
+      }
+      showToast(response.data.msg, "#8ac926", 3);
+      const trackingEmail = response.data.tracking_email;
+      if (trackingEmail) {
+        showToast(
+          trackingEmail.msg,
+          trackingEmail.sent ? "#8ac926" : "#ffca3a",
+          trackingEmail.sent ? 3 : 10,
+        );
+      }
+      ok = true;
+    } catch (error: any) {
+      showToast(
+        `Error creating extra shipping label: ${error.message || "Error creating extra shipping label"}`,
+        "#ff595e",
+        10,
+      );
+    } finally {
+      isLoading.value = null;
+    }
+    fetchOutstanding();
+    return ok;
+  }
+
+  // Also cancels extra labels, invoice_number is then their id
+  // (INV-1.extra-1)
   async function cancelLabel(invoice_number: string) {
     isLoading.value = { id: invoice_number, action: "cancelLabel" };
     try {
@@ -479,6 +531,13 @@ export const useAppStore = defineStore("app", () => {
       );
       if (invoice) {
         invoice.label = null;
+      }
+      for (const inv of invoices.value) {
+        if (inv.extraLabels?.some((l: any) => l.id === invoice_number)) {
+          inv.extraLabels = inv.extraLabels.filter(
+            (l: any) => l.id !== invoice_number,
+          );
+        }
       }
       showToast(response.data.msg, "#8ac926", 5);
     } catch (error: any) {
@@ -661,6 +720,7 @@ export const useAppStore = defineStore("app", () => {
     printLabel,
     fetchOutstanding,
     createLabel,
+    createExtraLabel,
     cancelLabel,
     printInvoice,
     previewInvoiceEmail,

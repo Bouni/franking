@@ -160,11 +160,15 @@
         </template>
 
         <template #item.shipping="{ item }">
-          <div class="d-flex justify-center py-2 mx-auto cell-shipping">
+          <div
+            class="d-flex flex-column align-center py-2 mx-auto cell-shipping"
+          >
             <TrackingStatus
               :invoice-number="item.invoiceNumber"
               :label="item.label"
             />
+
+            <ExtraLabels :labels="item.extraLabels" />
           </div>
         </template>
 
@@ -350,6 +354,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
 import paypalIcon from "@/assets/PayPal.svg";
 import sparkasseIcon from "@/assets/Sparkasse.svg";
+import ExtraLabels from "@/components/ExtraLabels.vue";
 import InvoiceActions from "@/components/InvoiceActions.vue";
 import InvoiceCard from "@/components/InvoiceCard.vue";
 import SendcloudOutstanding from "@/components/SendcloudOutstanding.vue";

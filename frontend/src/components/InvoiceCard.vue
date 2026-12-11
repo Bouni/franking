@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useDisplay } from "vuetify";
 import paypalIcon from "@/assets/PayPal.svg";
 import sparkasseIcon from "@/assets/Sparkasse.svg";
+import ExtraLabels from "@/components/ExtraLabels.vue";
 import InvoiceActions from "@/components/InvoiceActions.vue";
 import InvoiceItems from "@/components/InvoiceItems.vue";
 import TrackingStatus from "@/components/TrackingStatus.vue";
@@ -107,6 +108,8 @@ const showItems = computed(() => wide.value || expanded.value);
               :invoice-number="invoice.invoiceNumber"
               :label="invoice.label"
             />
+
+            <ExtraLabels :labels="invoice.extraLabels" />
           </div>
 
           <div :class="wide ? 'text-start' : 'text-end'">

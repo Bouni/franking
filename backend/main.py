@@ -28,6 +28,7 @@ from ntfy import send_notification
 from payments import payment_check_loop, run_payment_check
 from printer import MFC_IP, BrotherMFC, debug_label, print_shipping_label
 from sendcloud import (
+    CUSTOMS_FIELDS,
     Sendcloud,
     SendcloudError,
     apply_product_data,
@@ -93,6 +94,40 @@ def label_info(invoice_number) -> dict | None:
     return json.loads(meta.read_text()) if meta.is_file() else {}
 
 
+# Extra labels of an invoice, for goods sent later without an invoice of
+# their own: INV-1.extra-1.png/.json, INV-1.extra-2.png/.json, ...
+EXTRA_LABEL_RE = re.compile(r"^(?P<invoice>.+)\.extra-(?P<n>\d+)$")
+
+
+def extra_labels() -> dict[str, list[dict]]:
+    """Extra labels per invoice number, oldest first, cancelled ones left out"""
+    labels: dict[str, list[tuple[int, dict]]] = {}
+    for png in Path(LABEL_DIR).glob("*.extra-*.png"):
+        if not (m := EXTRA_LABEL_RE.match(png.stem)):
+            continue
+        meta = label_info(png.stem)
+        if meta is None:
+            continue
+        labels.setdefault(m["invoice"], []).append(
+            (int(m["n"]), {**meta, "id": png.stem})
+        )
+    return {
+        invoice: [meta for _, meta in sorted(items, key=lambda x: x[0])]
+        for invoice, items in labels.items()
+    }
+
+
+def next_extra_label_id(invoice_number: str) -> str:
+    """Cancelled extra labels keep their number, so it is never reused"""
+    pattern = re.compile(rf"^{re.escape(invoice_number)}\.extra-(\d+)\.")
+    numbers = [
+        int(m[1])
+        for f in Path(LABEL_DIR).glob(f"{invoice_number}.extra-*")
+        if (m := pattern.match(f.name))
+    ]
+    return f"{invoice_number}.extra-{max(numbers, default=0) + 1}"
+
+
 @app.get("/api/payments/check")
 async def check_payments():
     return await run_payment_check(interactive=True)
@@ -132,6 +167,9 @@ async def get_invoice(invoice_id: str):
         invoice_data["customer"] = customer_data
 
         invoice_data["label"] = label_info(invoice_data.get("invoiceNumber"))
+        invoice_data["extraLabels"] = extra_labels().get(
+            str(invoice_data.get("invoiceNumber")), []
+        )
         invoice_data["shipTo"] = ship_to(customer_data)
 
         return invoice_data
@@ -142,8 +180,10 @@ async def invoices():
     async with InvioDB() as db:
         rows = await db.query_invoices()
         invoices = [json.loads(r["invoice_json"]) for r in rows]
+        extras = extra_labels()
         for i in invoices:
             i["label"] = label_info(i.get("invoiceNumber"))
+            i["extraLabels"] = extras.get(str(i.get("invoiceNumber")), [])
             i["shipTo"] = ship_to(i.get("customer"))
         invoices.sort(key=lambda x: x.get("invoiceNumber", 0), reverse=True)
         return {"invoices": invoices}
@@ -299,6 +339,81 @@ async def sendcloud_outstanding():
     )
 
 
+def customer_address(customer: dict) -> Address:
+    return Address(
+        name=customer["name"],
+        address=customer["address"],
+        city=customer["city"],
+        postcode=customer["postalCode"],
+        country=destination(customer["countryCode"], customer.get("postalCode") or ""),
+        region=customer.get("region") or "",
+        phone=customer.get("phone"),
+        email=customer.get("email") or "",
+    )
+
+
+async def buy_label(
+    label_id: str,
+    invoice_data: dict,
+    customer: dict,
+    code: str,
+    weight_g: int,
+    gift: bool,
+    extra_meta: dict | None = None,
+) -> dict:
+    """Buy a label at Sendcloud (a placeholder in DEBUG) and store it as
+    label_id.png with its metadata in label_id.json. Raises SendcloudError
+    with a message for the user."""
+    if not Path(LABEL_PATH).is_dir():
+        logging.error(f"Label path {LABEL_PATH} is not a directory")
+        raise SendcloudError(f"Label path ({LABEL_PATH}) does not exist!")
+    address = customer_address(customer)
+    country = address.country
+
+    if DEBUG:
+        logging.info("DEBUG active, shipping label dryrun")
+        debug_label(
+            label_file(label_id, ".png"),
+            [
+                label_id,
+                code,
+                f"{country} {weight_g}g" + (" gift" if gift else ""),
+            ],
+        )
+        meta = {
+            "carrier": "debug",
+            "shipping_option_code": code,
+            "weight_g": weight_g,
+        }
+    else:
+        async with Sendcloud() as sc:
+            result = await sc.announce(invoice_data, address, code, weight_g, gift)
+            # Sendcloud invoices the label later, keep its price for the
+            # open shipping costs
+            try:
+                quote = await sc.quote(country, weight_g)
+                result["price"] = quote["price"]
+            except SendcloudError as e:
+                logging.error(f"No price for the label of {label_id}: {e}")
+        label_file(label_id, ".png").write_bytes(result.pop("label"))
+        meta = {
+            "shipping_option_code": code,
+            "weight_g": weight_g,
+            **result,
+        }
+
+    if gift:
+        meta["gift"] = True
+    meta.update(extra_meta or {})
+    meta["created"] = datetime.now(UTC).isoformat()
+    label_file(label_id, ".json").write_text(json.dumps(meta))
+    logging.info(
+        f"Shipping label {code} ({weight_g}g{', gift' if gift else ''}) created "
+        f"for {label_id}"
+    )
+    return meta
+
+
 @app.post("/api/shipping/label")
 async def create_shipping_label(data: dict):
     invoice_data = await load_invoice(data.get("invoice_id", ""))
@@ -342,67 +457,12 @@ async def create_shipping_label(data: dict):
         f"{invoice_number}: parcel estimated at {estimate_g:g}g, label for {weight_g}g"
     )
 
-    label_path = Path(LABEL_PATH)
-    if not label_path.is_dir():
-        logging.error(f"Label path {LABEL_PATH} is not a directory")
-        return JSONResponse(
-            {"success": False, "msg": f"Label path ({LABEL_PATH}) does not exist!"}
+    try:
+        meta = await buy_label(
+            invoice_number, invoice_data, customer, code, weight_g, gift
         )
-
-    address = Address(
-        name=customer["name"],
-        address=customer["address"],
-        city=customer["city"],
-        postcode=customer["postalCode"],
-        country=country,
-        region=customer.get("region") or "",
-        phone=customer.get("phone"),
-        email=customer.get("email") or "",
-    )
-
-    if DEBUG:
-        logging.info("DEBUG active, shipping label dryrun")
-        debug_label(
-            label_file(invoice_number, ".png"),
-            [
-                invoice_number,
-                code,
-                f"{country} {weight_g}g" + (" gift" if gift else ""),
-            ],
-        )
-        meta = {
-            "carrier": "debug",
-            "shipping_option_code": code,
-            "weight_g": weight_g,
-        }
-    else:
-        try:
-            async with Sendcloud() as sc:
-                result = await sc.announce(invoice_data, address, code, weight_g, gift)
-                # Sendcloud invoices the label later, keep its price for the
-                # open shipping costs
-                try:
-                    quote = await sc.quote(country, weight_g)
-                    result["price"] = quote["price"]
-                except SendcloudError as e:
-                    logging.error(f"No price for the label of {invoice_number}: {e}")
-        except SendcloudError as e:
-            return JSONResponse({"success": False, "msg": e.user_message})
-        label_file(invoice_number, ".png").write_bytes(result.pop("label"))
-        meta = {
-            "shipping_option_code": code,
-            "weight_g": weight_g,
-            **result,
-        }
-
-    if gift:
-        meta["gift"] = True
-    meta["created"] = datetime.now(UTC).isoformat()
-    label_file(invoice_number, ".json").write_text(json.dumps(meta))
-    logging.info(
-        f"Shipping label {code} ({weight_g}g{', gift' if gift else ''}) created "
-        f"for {invoice_number}"
-    )
+    except SendcloudError as e:
+        return JSONResponse({"success": False, "msg": e.user_message})
 
     tracking_email = await send_tracking_email(invoice_data, meta)
     if tracking_email["sent"]:
@@ -414,6 +474,106 @@ async def create_shipping_label(data: dict):
             "msg": f"Shipping label {code} ({weight_g} g"
             f"{', gift' if gift else ''}) created",
             "label": meta,
+            "tracking_email": tracking_email,
+        }
+    )
+
+
+@app.post("/api/shipping/extra-label")
+async def create_extra_label(data: dict):
+    """Another label to the customer of an invoice, for goods sent later
+    without an invoice of their own (e.g. a missing part). The contents are
+    picked from the goods, they give the weight and, outside the EU, the
+    customs data, declared as a gift since nothing is charged for them."""
+    async with await Invio.create() as invio:
+        invoice_data = await invio.get_invoice_data(data.get("invoice_id", ""))
+        customer = await invio.get_customer_data(invoice_data.get("customerId"))
+        products = await invio.get_products()
+    invoice_number = str(invoice_data["invoiceNumber"])
+    country = destination(customer["countryCode"], customer.get("postalCode") or "")
+    if country in order.MANUAL_SHIPPING:
+        return JSONResponse(
+            {
+                "success": False,
+                "msg": f"Invoice {invoice_number} ships to {country}: buy a DHL "
+                "label manually.",
+            }
+        )
+
+    goods = {
+        p["id"]: p
+        for p in products
+        if p.get("category") == "goods" and p.get("isActive", True)
+    }
+    quantities: dict[str, int] = {}
+    for item in data.get("items") or []:
+        product = goods.get(item.get("productId"))
+        try:
+            quantity = int(item.get("quantity"))
+        except (TypeError, ValueError):
+            quantity = 0
+        if product is None or quantity < 1:
+            return JSONResponse(
+                {"success": False, "msg": "Invalid product or quantity"}
+            )
+        quantities[product["id"]] = quantities.get(product["id"], 0) + quantity
+    if not quantities:
+        return JSONResponse(
+            {"success": False, "msg": "Pick at least one product to send"}
+        )
+
+    label_id = next_extra_label_id(invoice_number)
+    # Same shape as an invoice, for the weight and the customs declaration
+    contents = {
+        "invoiceNumber": label_id,
+        "currency": invoice_data.get("currency", "EUR"),
+        "items": [
+            {
+                "productId": product_id,
+                "description": goods[product_id].get("name") or "",
+                "quantity": quantity,
+                "unitPrice": goods[product_id].get("unitPrice") or 0,
+                **{f: goods[product_id].get(f) for f in CUSTOMS_FIELDS},
+            }
+            for product_id, quantity in quantities.items()
+        ],
+    }
+    code = shipping_option(country)
+    gift = needs_customs(country)
+    estimate_g, weight_g = parcel_weight(contents)
+    logging.info(
+        f"{label_id}: parcel estimated at {estimate_g:g}g, label for {weight_g}g"
+    )
+    items = [
+        {k: i[k] for k in ("productId", "description", "quantity")}
+        for i in contents["items"]
+    ]
+    try:
+        meta = await buy_label(
+            label_id, contents, customer, code, weight_g, gift, {"items": items}
+        )
+    except SendcloudError as e:
+        return JSONResponse({"success": False, "msg": e.user_message})
+
+    async with stock.lock:
+        before = stock.levels()
+        booked = stock.book_extra(label_id, items)
+    if booked:
+        meta["stock"] = booked
+        label_file(label_id, ".json").write_text(json.dumps(meta))
+        await stock.notify_out_of_stock(before)
+
+    invoice_data["customer"] = customer
+    tracking_email = await send_tracking_email(invoice_data, meta)
+    if tracking_email["sent"]:
+        meta["tracking_email_sent"] = True
+        label_file(label_id, ".json").write_text(json.dumps(meta))
+    return JSONResponse(
+        {
+            "success": True,
+            "msg": f"Extra shipping label {code} ({weight_g} g"
+            f"{', gift' if gift else ''}) created",
+            "label": {**meta, "id": label_id},
             "tracking_email": tracking_email,
         }
     )
@@ -579,6 +739,10 @@ async def cancel_shipping(data: dict):
         f = label_file(invoice_number, f".{ext}")
         if f.is_file():
             f.rename(label_file(invoice_number, f".cancelled.{ext}"))
+    # Goods of an extra label go back into stock
+    if meta.get("stock"):
+        async with stock.lock:
+            stock.return_extra(invoice_number, meta["stock"], meta.get("items") or [])
     logging.info(f"Shipping label for {invoice_number} cancelled: {msg}")
     return JSONResponse({"success": True, "msg": msg})
 
