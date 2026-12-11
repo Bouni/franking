@@ -204,9 +204,9 @@ def receive(product_id: str, name: str, quantity: int, note: str = ""):
 
 
 def correct(product_id: str, name: str, quantity: int | None, note: str = ""):
-    """Set the stock after counting, None stops tracking the product"""
-    if quantity is not None and quantity < 0:
-        raise StockError("The stock can't be negative")
+    """Set the stock after counting, None stops tracking the product. The
+    stock may be set below zero, like invoices from Invio can take it there,
+    to account for goods sold but not booked in yet."""
     with _db() as con:
         row = con.execute(
             "SELECT quantity FROM stock WHERE product_id = ?", (product_id,)
