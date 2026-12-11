@@ -82,7 +82,7 @@ function open(p: StockProduct, k: "receive" | "correct" | "expect") {
   // Booking in usually brings the expected delivery
   quantity.value = {
     receive: p.expected?.quantity ?? 1,
-    correct: Math.max(0, p.stock ?? 0),
+    correct: p.stock ?? 0,
     expect: p.expected?.quantity ?? 1,
   }[k];
   tracked.value = true;
@@ -93,8 +93,7 @@ function open(p: StockProduct, k: "receive" | "correct" | "expect") {
 
 const valid = computed(() =>
   kind.value === "correct"
-    ? !tracked.value ||
-      (Number.isInteger(quantity.value) && quantity.value >= 0)
+    ? !tracked.value || Number.isInteger(quantity.value)
     : Number.isInteger(quantity.value) && quantity.value >= 1,
 );
 
@@ -327,7 +326,7 @@ async function removeExpected() {
               expect: 'Expected pieces',
             }[kind]
           "
-          :min="kind === 'correct' ? 0 : 1"
+          :min="kind === 'correct' ? undefined : 1"
         />
 
         <v-alert
