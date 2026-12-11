@@ -652,7 +652,14 @@ async def print_shipping(data: dict):
         )
     result = await anyio.to_thread.run_sync(print_shipping_label, label)
     if result:
-        return JSONResponse({"success": True, "msg": "Shipping label printed"})
+        # Shown in the app, labels printed already are marked there
+        printed = datetime.now(UTC).isoformat()
+        meta = label_info(invoice_number) or {}
+        meta["printed"] = printed
+        label_file(invoice_number, ".json").write_text(json.dumps(meta))
+        return JSONResponse(
+            {"success": True, "msg": "Shipping label printed", "printed": printed}
+        )
     logging.info("Printing failed")
     return JSONResponse({"success": False, "msg": "Printing failed"})
 

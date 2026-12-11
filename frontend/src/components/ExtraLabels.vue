@@ -4,14 +4,14 @@ import TrackingStatus from "@/components/TrackingStatus.vue";
 import { useAppStore } from "@/store/app";
 
 // Extra labels of an invoice (see ExtraLabelButton), with their contents,
-// tracking, print and cancel
+// tracking and cancel, printed with the invoice's print button
 defineProps<{
   labels: any[] | undefined;
 }>();
 
 const store = useAppStore();
 const { isLoading } = storeToRefs(store);
-const { printLabel, cancelLabel } = store;
+const { cancelLabel } = store;
 
 function contents(label: any) {
   return (label.items ?? [])
@@ -33,11 +33,17 @@ function confirmCancel(id: string) {
       :key="label.id"
       class="d-flex align-center ga-1 mt-1"
     >
-      <v-tooltip location="top" :text="contents(label)">
+      <v-tooltip
+        location="top"
+        :text="label.printed ? `${contents(label)} · printed` : contents(label)"
+      >
         <template #activator="{ props: tooltipProps }">
           <v-chip
             v-bind="tooltipProps"
-            prepend-icon="mdi-package-variant-plus"
+            :color="label.printed ? 'success' : undefined"
+            :prepend-icon="
+              label.printed ? 'mdi-printer-check' : 'mdi-package-variant-plus'
+            "
             size="small"
             variant="tonal"
           >
@@ -47,19 +53,6 @@ function confirmCancel(id: string) {
       </v-tooltip>
 
       <TrackingStatus :invoice-number="label.id" :label="label" />
-
-      <v-btn
-        color="#ff924c"
-        density="comfortable"
-        icon="mdi-printer"
-        :loading="
-          isLoading?.action === 'printLabel' && isLoading?.id === label.id
-        "
-        size="small"
-        title="Print extra shipping label"
-        variant="text"
-        @click="printLabel(label.id)"
-      />
 
       <v-btn
         color="#e63946"

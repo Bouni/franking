@@ -3,6 +3,7 @@ import paypalIcon from "@/assets/PayPal.svg";
 import sparkasseIcon from "@/assets/Sparkasse.svg";
 import ActionButton from "@/components/ActionButton.vue";
 import ExtraLabelButton from "@/components/ExtraLabelButton.vue";
+import PrintLabelButton from "@/components/PrintLabelButton.vue";
 import ShippingButton from "@/components/ShippingButton.vue";
 import SpeedDialButton from "@/components/SpeedDialButton.vue";
 import { useAppStore } from "@/store/app";
@@ -16,13 +17,8 @@ defineProps<{
 // The send dialog lives in the invoice list
 const emit = defineEmits(["send"]);
 
-const {
-  printLabel,
-  cancelLabel,
-  markInvoicePaid,
-  markInvoiceComplete,
-  printInvoice,
-} = useAppStore();
+const { cancelLabel, markInvoicePaid, markInvoiceComplete, printInvoice } =
+  useAppStore();
 
 function confirmCancelLabel(invoice_number: string) {
   if (window.confirm(`Cancel the shipping label for ${invoice_number}?`)) {
@@ -96,15 +92,7 @@ function confirmCancelLabel(invoice_number: string) {
         :ship-to="invoice.shipTo"
       />
 
-      <ActionButton
-        action="printLabel"
-        :action-id="invoice.invoiceNumber"
-        color="#ff924c"
-        :disabled="!invoice.label"
-        icon="mdi-printer"
-        tooltip="Print shipping label"
-        @click="printLabel(invoice.invoiceNumber)"
-      />
+      <PrintLabelButton :invoice="invoice" />
 
       <ActionButton
         action="cancelLabel"
