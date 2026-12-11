@@ -3,7 +3,8 @@ import logging
 import math
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 import pycountry
@@ -137,6 +138,26 @@ def parcel_weight(invoice_data: dict) -> tuple[float, int]:
             for i in invoice_data.get("items", [])
         )
     )
+
+
+# DHL Germany labels can only be cancelled (and are only refunded) shortly
+# after they were bought, according to Sendcloud's help center: labels
+# created before 16:00 until 17:55 the same day, later ones for 2 hours
+# (stated for labels after 18:00, 16:00-18:00 isn't covered there)
+CANCEL_TIMEZONE = ZoneInfo("Europe/Berlin")
+CANCEL_SAME_DAY_BEFORE = time(16, 0)
+CANCEL_SAME_DAY_UNTIL = time(17, 55)
+CANCEL_WINDOW = timedelta(hours=2)
+
+
+def cancel_deadline(created: datetime) -> datetime:
+    """Until when a label bought at the given time can be cancelled"""
+    local = created.astimezone(CANCEL_TIMEZONE)
+    if local.time() < CANCEL_SAME_DAY_BEFORE:
+        return datetime.combine(
+            local.date(), CANCEL_SAME_DAY_UNTIL, tzinfo=CANCEL_TIMEZONE
+        )
+    return created + CANCEL_WINDOW
 
 
 def needs_customs(country_code: str) -> bool:

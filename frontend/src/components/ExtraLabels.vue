@@ -1,29 +1,14 @@
 <script setup lang="ts">
-import { storeToRefs } from "pinia";
 import TrackingStatus from "@/components/TrackingStatus.vue";
-import { useAppStore } from "@/store/app";
+import { labelContents } from "@/labels";
 
-// Extra labels of an invoice (see ExtraLabelButton), with their contents,
-// tracking and cancel, printed with the invoice's print button
+// Extra labels of an invoice (see ExtraLabelDialog), with their contents and
+// tracking. Printed, cancelled and tracked with the invoice's buttons.
 defineProps<{
   labels: any[] | undefined;
 }>();
 
-const store = useAppStore();
-const { isLoading } = storeToRefs(store);
-const { cancelLabel } = store;
-
-function contents(label: any) {
-  return (label.items ?? [])
-    .map((i: any) => `${i.quantity} × ${i.description}`)
-    .join(", ");
-}
-
-function confirmCancel(id: string) {
-  if (window.confirm(`Cancel the extra shipping label ${id}?`)) {
-    cancelLabel(id);
-  }
-}
+const contents = labelContents;
 </script>
 
 <template>
@@ -53,19 +38,6 @@ function confirmCancel(id: string) {
       </v-tooltip>
 
       <TrackingStatus :invoice-number="label.id" :label="label" />
-
-      <v-btn
-        color="#e63946"
-        density="comfortable"
-        icon="mdi-cancel"
-        :loading="
-          isLoading?.action === 'cancelLabel' && isLoading?.id === label.id
-        "
-        size="small"
-        title="Cancel extra shipping label"
-        variant="text"
-        @click="confirmCancel(label.id)"
-      />
     </div>
   </div>
 </template>

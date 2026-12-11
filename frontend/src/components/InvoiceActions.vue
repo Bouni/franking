@@ -2,10 +2,11 @@
 import paypalIcon from "@/assets/PayPal.svg";
 import sparkasseIcon from "@/assets/Sparkasse.svg";
 import ActionButton from "@/components/ActionButton.vue";
-import ExtraLabelButton from "@/components/ExtraLabelButton.vue";
+import CancelLabelButton from "@/components/CancelLabelButton.vue";
 import PrintLabelButton from "@/components/PrintLabelButton.vue";
 import ShippingButton from "@/components/ShippingButton.vue";
 import SpeedDialButton from "@/components/SpeedDialButton.vue";
+import TrackLabelButton from "@/components/TrackLabelButton.vue";
 import { useAppStore } from "@/store/app";
 
 defineProps<{
@@ -17,14 +18,7 @@ defineProps<{
 // The send dialog lives in the invoice list
 const emit = defineEmits(["send"]);
 
-const { cancelLabel, markInvoicePaid, markInvoiceComplete, printInvoice } =
-  useAppStore();
-
-function confirmCancelLabel(invoice_number: string) {
-  if (window.confirm(`Cancel the shipping label for ${invoice_number}?`)) {
-    cancelLabel(invoice_number);
-  }
-}
+const { markInvoicePaid, markInvoiceComplete, printInvoice } = useAppStore();
 </script>
 
 <template>
@@ -85,41 +79,13 @@ function confirmCancelLabel(invoice_number: string) {
 
     <!-- Shipping -->
     <div class="action-group">
-      <ShippingButton
-        :country-code="invoice.customer.countryCode"
-        :disabled="!!invoice.label || invoice.status !== 'paid'"
-        :invoice-id="invoice.id"
-        :ship-to="invoice.shipTo"
-      />
+      <ShippingButton :invoice="invoice" />
 
       <PrintLabelButton :invoice="invoice" />
 
-      <ActionButton
-        action="cancelLabel"
-        :action-id="invoice.invoiceNumber"
-        color="#e63946"
-        :disabled="!invoice.label"
-        icon="mdi-cancel"
-        tooltip="Cancel shipping label"
-        @click="confirmCancelLabel(invoice.invoiceNumber)"
-      />
+      <CancelLabelButton :invoice="invoice" />
 
-      <ExtraLabelButton :invoice="invoice" />
-
-      <v-tooltip location="top" text="Track shipment">
-        <template #activator="{ props: tooltipProps }">
-          <v-btn
-            v-bind="tooltipProps"
-            class="ma-1"
-            :color="invoice.label?.tracking_url ? '#00918e' : undefined"
-            :disabled="!invoice.label?.tracking_url"
-            :href="invoice.label?.tracking_url"
-            icon="mdi-truck-fast"
-            target="_blank"
-            :variant="invoice.label?.tracking_url ? 'flat' : 'tonal'"
-          />
-        </template>
-      </v-tooltip>
+      <TrackLabelButton :invoice="invoice" />
     </div>
 
     <v-divider v-if="!compact" vertical />
