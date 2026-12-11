@@ -2,6 +2,7 @@
 import paypalIcon from "@/assets/PayPal.svg";
 import sparkasseIcon from "@/assets/Sparkasse.svg";
 import ActionButton from "@/components/ActionButton.vue";
+import ExtraLabelButton from "@/components/ExtraLabelButton.vue";
 import ShippingButton from "@/components/ShippingButton.vue";
 import SpeedDialButton from "@/components/SpeedDialButton.vue";
 import { useAppStore } from "@/store/app";
@@ -114,6 +115,8 @@ function confirmCancelLabel(invoice_number: string) {
         tooltip="Cancel shipping label"
         @click="confirmCancelLabel(invoice.invoiceNumber)"
       />
+
+      <ExtraLabelButton :invoice="invoice" />
 
       <v-tooltip location="top" text="Track shipment">
         <template #activator="{ props: tooltipProps }">

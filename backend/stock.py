@@ -285,6 +285,38 @@ def book_order(invoice: dict, items: list[dict]) -> dict[str, int]:
     return before
 
 
+def book_extra(label_id: str, items: list[dict]) -> dict[str, int]:
+    """Subtract the goods sent with an extra label (no invoice of their own).
+    Returns the subtracted quantities of the tracked products, to return them
+    when the label is cancelled."""
+    names = {i.get("productId"): i.get("description") for i in items}
+    with _db() as con:
+        quantities = _tracked_items(con, items)
+        for product_id, quantity in quantities.items():
+            _change(
+                con, product_id, names[product_id], -quantity, "extra label", label_id
+            )
+    return quantities
+
+
+def return_extra(label_id: str, quantities: dict[str, int], items: list[dict]):
+    """Return the goods of a cancelled extra label (see book_extra)"""
+    names = {i.get("productId"): i.get("description") for i in items}
+    tracked = levels()
+    with _db() as con:
+        for product_id, quantity in quantities.items():
+            # Untracked meanwhile: nothing to return to
+            if product_id in tracked:
+                _change(
+                    con,
+                    product_id,
+                    names.get(product_id) or product_id,
+                    quantity,
+                    "extra label cancelled",
+                    label_id,
+                )
+
+
 async def notify_out_of_stock(before: dict[str, int]):
     """ntfy notification for products that just ran out"""
     with _db() as con:

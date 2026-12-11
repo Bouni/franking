@@ -34,6 +34,8 @@ const reasons: Record<string, string> = {
   ordered: "Order form",
   invoiced: "Invoice",
   voided: "Voided, returned",
+  "extra label": "Extra label",
+  "extra label cancelled": "Extra label cancelled, returned",
 };
 
 function formatDate(value: string) {
