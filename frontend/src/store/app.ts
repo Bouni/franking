@@ -388,6 +388,8 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
+  // Also prints extra labels, invoice_number is then their id
+  // (INV-1.extra-1)
   async function printLabel(invoice_number: string) {
     isLoading.value = { id: invoice_number, action: "printLabel" };
     try {
@@ -396,6 +398,14 @@ export const useAppStore = defineStore("app", () => {
       });
       if (!response.data.success) {
         throw new Error(response.data.msg);
+      }
+      // Mark the label as printed, the invoice's own or an extra one
+      for (const inv of invoices.value) {
+        for (const label of [inv.label, ...(inv.extraLabels ?? [])]) {
+          if (label && (label.id ?? inv.invoiceNumber) === invoice_number) {
+            label.printed = response.data.printed;
+          }
+        }
       }
       showToast("Shipping label successfully printed!", "#8ac926", 3);
     } catch (error: any) {
