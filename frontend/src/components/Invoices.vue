@@ -266,6 +266,16 @@
             A payment reminder is only possible for unpaid invoices (sent or
             overdue).
           </div>
+
+          <div v-if="sendInvoiceItem?.reminders?.length" class="mt-2">
+            <v-icon color="#d95d0f" icon="mdi-email-alert" size="small" />
+            Payment reminder sent
+            {{
+              sendInvoiceItem.reminders
+                .map((at: string) => formatDateTime(at))
+                .join(" · ")
+            }}
+          </div>
         </v-card-text>
 
         <v-card-actions class="flex-wrap">
@@ -368,6 +378,7 @@ import {
   statusColor,
   statusColors,
 } from "@/invoice";
+import { formatDateTime } from "@/labels";
 import {
   type InvoiceEmail,
   type InvoiceEmailKind,

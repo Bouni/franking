@@ -367,6 +367,12 @@ export const useAppStore = defineStore("app", () => {
         if (invoice.status === "draft") {
           invoice.status = "sent";
         }
+        if (response.data.reminder) {
+          invoice.reminders = [
+            ...(invoice.reminders ?? []),
+            response.data.reminder,
+          ];
+        }
         showToast(
           kind === "reminder"
             ? "Successfully sent payment reminder!"
