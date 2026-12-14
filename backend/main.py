@@ -19,6 +19,7 @@ import bookkeeping
 import db
 import order
 import payments
+import reminders
 import settings
 import stock
 from invio import Invio, InvioDB
@@ -180,6 +181,7 @@ async def get_invoice(invoice_id: str):
             str(invoice_data.get("invoiceNumber")), []
         )
         invoice_data["shipTo"] = ship_to(customer_data)
+        invoice_data["reminders"] = reminders.sent().get(invoice_id, [])
 
         return invoice_data
 
@@ -190,10 +192,12 @@ async def invoices():
         rows = await db.query_invoices()
         invoices = [json.loads(r["invoice_json"]) for r in rows]
         extras = extra_labels()
+        sent_reminders = reminders.sent()
         for i in invoices:
             i["label"] = label_info(i.get("invoiceNumber"))
             i["extraLabels"] = extras.get(str(i.get("invoiceNumber")), [])
             i["shipTo"] = ship_to(i.get("customer"))
+            i["reminders"] = sent_reminders.get(i.get("id"), [])
         invoices.sort(key=lambda x: x.get("invoiceNumber", 0), reverse=True)
         return {"invoices": invoices}
 
@@ -297,6 +301,9 @@ async def send_invoice_email(data: dict):
         await m.send_invoice()
         if kind == "reminder":
             logging.info(f"Payment reminder for {invoice_data.get('invoiceNumber')}")
+            return JSONResponse(
+                {"success": True, "reminder": reminders.record(data["invoice_id"])}
+            )
         # Re-sending must not move a paid/complete invoice back to "sent"
         elif invoice_data.get("status") == "draft":
             await invio.set_status_sent(data.get("invoice_id"))

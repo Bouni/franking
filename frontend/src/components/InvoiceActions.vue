@@ -7,6 +7,7 @@ import PrintLabelButton from "@/components/PrintLabelButton.vue";
 import ShippingButton from "@/components/ShippingButton.vue";
 import SpeedDialButton from "@/components/SpeedDialButton.vue";
 import TrackLabelButton from "@/components/TrackLabelButton.vue";
+import { formatDateTime } from "@/labels";
 import { useAppStore } from "@/store/app";
 
 defineProps<{
@@ -19,6 +20,17 @@ defineProps<{
 const emit = defineEmits(["send"]);
 
 const { markInvoicePaid, markInvoiceComplete, printInvoice } = useAppStore();
+
+function sendTooltip(invoice: any): string {
+  if (invoice.status === "draft") {
+    return "Send invoice as e-mail";
+  }
+  const sent: string[] = invoice.reminders ?? [];
+  if (sent.length === 0) {
+    return "Send invoice again or a payment reminder";
+  }
+  return `Payment reminder sent ${sent.map((at) => formatDateTime(at)).join(" · ")}`;
+}
 </script>
 
 <template>
@@ -28,14 +40,12 @@ const { markInvoicePaid, markInvoiceComplete, printInvoice } = useAppStore();
       <ActionButton
         action="sendInvoice"
         :action-id="invoice.id"
+        :badge="invoice.reminders?.length"
+        badge-color="#d95d0f"
         color="#1982c4"
         :disabled="!invoice.customer.email"
         icon="mdi-email-fast"
-        :tooltip="
-          invoice.status === 'draft'
-            ? 'Send invoice as e-mail'
-            : 'Send invoice again or a payment reminder'
-        "
+        :tooltip="sendTooltip(invoice)"
         @click="emit('send', invoice)"
       />
 
