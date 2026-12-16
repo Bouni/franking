@@ -449,7 +449,7 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  // gift declares the parcel as a gift in the customs data (asked for GB)
+  // gift declares the parcel as a gift in the customs data (asked outside the EU)
   async function createLabel(invoice_id: string, gift = false) {
     isLoading.value = { id: invoice_id, action: "createLabel" };
 

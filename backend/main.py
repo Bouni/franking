@@ -168,6 +168,14 @@ def ship_to(customer: dict | None) -> str | None:
         return None
 
 
+def customs_needed(country: str | None) -> bool:
+    """The parcel leaves the EU and needs a customs declaration"""
+    try:
+        return bool(country) and needs_customs(country)
+    except (KeyError, ValueError):
+        return False
+
+
 @app.get("/api/invoices/{invoice_id}")
 async def get_invoice(invoice_id: str):
     async with await Invio.create() as invio:
@@ -181,6 +189,7 @@ async def get_invoice(invoice_id: str):
             str(invoice_data.get("invoiceNumber")), []
         )
         invoice_data["shipTo"] = ship_to(customer_data)
+        invoice_data["needsCustoms"] = customs_needed(invoice_data["shipTo"])
         invoice_data["reminders"] = reminders.sent().get(invoice_id, [])
 
         return invoice_data
@@ -197,6 +206,7 @@ async def invoices():
             i["label"] = label_info(i.get("invoiceNumber"))
             i["extraLabels"] = extras.get(str(i.get("invoiceNumber")), [])
             i["shipTo"] = ship_to(i.get("customer"))
+            i["needsCustoms"] = customs_needed(i["shipTo"])
             i["reminders"] = sent_reminders.get(i.get("id"), [])
         invoices.sort(key=lambda x: x.get("invoiceNumber", 0), reverse=True)
         return {"invoices": invoices}

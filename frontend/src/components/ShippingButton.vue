@@ -28,10 +28,9 @@ const MANUAL_COUNTRIES = new Set(["US"]);
 const manual = computed(() => MANUAL_COUNTRIES.has(countryCode.value));
 const manualDialog = ref(false);
 
-// Parcels to these countries can be declared as a gift in the customs
-// data, ask first
-const GIFT_COUNTRIES = new Set(["GB", "RE"]);
-const askGift = computed(() => GIFT_COUNTRIES.has(shipTo.value));
+// Parcels leaving the EU need a customs declaration and can be declared as
+// a gift there, ask first
+const askGift = computed(() => !!props.invoice.needsCustoms);
 const giftDialog = ref(false);
 
 // The next label is an extra one: the invoice has its label already, or is
@@ -153,8 +152,8 @@ function purchaseExtra() {
     <v-card prepend-icon="mdi-gift" title="Ship as a gift?">
       <v-card-text>
         This parcel goes to
-        <strong>{{ countryCode }}</strong> and needs a customs declaration.
-        Should it be declared as a gift instead of a sale?
+        <strong>{{ shipTo }}</strong> and needs a customs declaration. Should it
+        be declared as a gift instead of a sale?
       </v-card-text>
 
       <v-card-actions>
