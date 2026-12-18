@@ -18,6 +18,7 @@ A [invio](https://github.com/kittendevv/Invio) sidecar project that allows me to
 - sending an invoice that already went out asks whether to send it again or a payment reminder (only for unpaid invoices, with its own text and the invoice attached again, the status stays unchanged)
 - the texts of the invoice, payment reminder and tracking emails are editable in the Settings tab, with placeholders like `{name}` and `{invoice_number}`
 - print the DHL labels on a Brother QL-1110NWB (DK-11247, 103x164mm)
+- buy an Internetmarke (Großbrief, Germany only) for an Invio customer or a manually entered address and print it on a Brother QL-710W (DK-22225, 38mm endless)
 - print the invoice on paper
 - Integration with PayPal and Sparkasse (via FinTS) to fetch the latest payment data and update the payment status with that data
   - checked automatically every 10 minutes (`PAYMENT_CHECK_INTERVAL`), with a ntfy notification for every received payment
@@ -35,6 +36,7 @@ The tech stack:
  - [Vue3](https://vuejs.org/)
  - [Vuetify](https://vuetifyjs.com/)
  - [Sendcloud API v3](https://sendcloud.dev/)
+ - [python-inema](https://codeberg.org/gms/python-inema)
  - [brother_ql](https://github.com/pklaus/brother_ql)
  - [python-fints](github.com/raphaelm/python-fints)
 

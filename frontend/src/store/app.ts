@@ -18,6 +18,7 @@ export interface LoadingState {
     | "createLabel"
     | "createExtraLabel"
     | "cancelLabel"
+    | "buyInternetmarke"
     | "updatePayments"
     | "fetchSettings"
     | "saveSettings"
@@ -96,6 +97,8 @@ export interface Outstanding {
 }
 
 export const useAppStore = defineStore("app", () => {
+  // Portokasse balance in cents, null: unknown
+  const internetmarke = ref<{ balance: number | null }>({ balance: null });
   const sendcloudOutstanding = ref<Outstanding | null>(null);
   const invoices = ref<any[]>([]);
   const isLoading = ref<LoadingState | null>(null);
@@ -568,6 +571,47 @@ export const useAppStore = defineStore("app", () => {
     fetchOutstanding();
   }
 
+  async function fetchBalance() {
+    try {
+      const response = await api.get("/internetmarke/balance");
+      if (!response.data.success) {
+        throw new Error(response.data.msg);
+      }
+      internetmarke.value = { balance: response.data.balance };
+    } catch (error: any) {
+      showToast(
+        `Error fetching Balance: ${error.message || "Error fetching Balance"}`,
+        "#ff595e",
+        10,
+      );
+    }
+  }
+
+  async function buyInternetmarke(
+    payload: { customer_id: string } | { address: Record<string, string> },
+  ): Promise<boolean> {
+    isLoading.value = { id: "", action: "buyInternetmarke" };
+
+    try {
+      const response = await api.post("/internetmarke/label", payload);
+      if (!response.data.success) {
+        throw new Error(response.data.msg);
+      }
+      showToast(response.data.msg, "#8ac926", 3);
+      return true;
+    } catch (error: any) {
+      showToast(
+        `Error buying Internetmarke: ${error.message || "Error buying Internetmarke"}`,
+        "#ff595e",
+        10,
+      );
+      return false;
+    } finally {
+      isLoading.value = null;
+      fetchBalance();
+    }
+  }
+
   async function updatePayments() {
     isLoading.value = { id: "", action: "updatePayments" };
 
@@ -741,6 +785,9 @@ export const useAppStore = defineStore("app", () => {
     printInvoice,
     previewInvoiceEmail,
     sendInvoice,
+    internetmarke,
+    fetchBalance,
+    buyInternetmarke,
     updatePayments,
   };
 });

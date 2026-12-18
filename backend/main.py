@@ -22,16 +22,25 @@ import payments
 import reminders
 import settings
 import stock
+from internetmarke import PRODUCT_GROSSBRIEF, Internetmarke
 from invio import Invio, InvioDB
 from mail import Mail
 from models import Address
 from ntfy import send_notification
 from payments import payment_check_loop, run_payment_check
-from printer import MFC_IP, BrotherMFC, debug_label, print_shipping_label
+from printer import (
+    INTERNETMARKE_SIZE,
+    MFC_IP,
+    BrotherMFC,
+    debug_label,
+    print_internetmarke,
+    print_shipping_label,
+)
 from sendcloud import (
     CUSTOMS_FIELDS,
     Sendcloud,
     SendcloudError,
+    alpha_2,
     apply_product_data,
     cancel_deadline,
     destination,
@@ -362,6 +371,122 @@ async def sendcloud_outstanding():
             "unpaid": invoices["unpaid"],
             "unpaid_count": invoices["unpaid_count"],
         }
+    )
+
+
+@app.get("/api/internetmarke/balance")
+async def internetmarke_balance():
+    try:
+        balance = await anyio.to_thread.run_sync(lambda: Internetmarke().get_balance())
+    except Exception as e:  # noqa: BLE001 - inema raises plain exceptions
+        logging.error(f"Portokasse balance failed: {e}")
+        return JSONResponse({"success": False, "msg": "Portokasse unavailable"})
+    return JSONResponse({"success": True, "balance": balance})
+
+
+def is_germany(country_code: str | None) -> bool:
+    try:
+        return alpha_2(country_code or "") == "DE"
+    except ValueError:
+        return False
+
+
+@app.get("/api/internetmarke/customers")
+async def internetmarke_customers():
+    # Internetmarke Großbrief is Germany only, so only offer German addresses
+    async with await Invio.create() as invio:
+        customers = await invio.get_customers()
+    keys = ("id", "name", "contactName", "address", "postalCode", "city")
+    result = [
+        {k: c.get(k) or "" for k in keys}
+        for c in customers
+        if is_germany(c.get("countryCode"))
+    ]
+    result.sort(key=lambda c: c["name"].lower())
+    return {"customers": result}
+
+
+@app.post("/api/internetmarke/label")
+async def internetmarke_label(data: dict):
+    """Buy a Großbrief Internetmarke for an Invio customer or a manually
+    entered address and print it on the QL-710W"""
+    if customer_id := data.get("customer_id"):
+        async with await Invio.create() as invio:
+            customer = await invio.get_customer_data(customer_id)
+        if not is_germany(customer.get("countryCode")):
+            return JSONResponse(
+                {"success": False, "msg": "Internetmarken are for Germany only"}
+            )
+        fields = {
+            "name": customer.get("name"),
+            "address": customer.get("address"),
+            "postcode": customer.get("postalCode"),
+            "city": customer.get("city"),
+        }
+    else:
+        fields = data.get("address") or {}
+    fields = {
+        k: str(fields.get(k) or "").strip()
+        for k in ("name", "address", "postcode", "city")
+    }
+    if missing := [k for k, v in fields.items() if not v]:
+        return JSONResponse(
+            {"success": False, "msg": f"Address incomplete: {', '.join(missing)}"}
+        )
+    if not re.fullmatch(r"\d{5}", fields["postcode"]):
+        return JSONResponse({"success": False, "msg": "A German postcode has 5 digits"})
+
+    label_path = Path(LABEL_PATH)
+    if not label_path.is_dir():
+        logging.error(f"Label path {LABEL_PATH} is not a directory")
+        return JSONResponse(
+            {"success": False, "msg": f"Label path ({LABEL_PATH}) does not exist!"}
+        )
+
+    # Not tied to an invoice, so name the label after the purchase time
+    name = f"internetmarke-{datetime.now():%Y%m%d-%H%M%S-%f}"
+    png = label_file(name, ".png")
+    receiver = Address(**fields, country="DEU")
+
+    if DEBUG:
+        logging.info("DEBUG active, Internetmarke dryrun")
+        debug_label(
+            png,
+            [f"{receiver.name}, {receiver.postcode} {receiver.city}"],
+            size=INTERNETMARKE_SIZE,
+        )
+    else:
+        try:
+            im = Internetmarke()
+            await anyio.to_thread.run_sync(
+                im.order, label_path, name, receiver, PRODUCT_GROSSBRIEF
+            )
+        except Exception as e:  # noqa: BLE001 - inema raises plain exceptions
+            logging.error(f"Internetmarke purchase failed: {e}")
+            return JSONResponse(
+                {"success": False, "msg": "Buying the Internetmarke failed"}
+            )
+        if not png.is_file():
+            return JSONResponse(
+                {"success": False, "msg": "Internetmarke bought but no label found"}
+            )
+    logging.info(f"Internetmarke {name} for {receiver.name}, {receiver.city}")
+
+    # The stamp is paid for by now, so always tell that it was bought
+    try:
+        printed = await anyio.to_thread.run_sync(print_internetmarke, png)
+    except Exception as e:  # noqa: BLE001 - printer offline, unreadable image, ...
+        logging.error(f"Printing Internetmarke {name} failed: {e}")
+        printed = False
+    if not printed:
+        return JSONResponse(
+            {
+                "success": False,
+                "msg": f"Internetmarke bought, but printing failed ({png.name})",
+            }
+        )
+    return JSONResponse(
+        {"success": True, "msg": f"Internetmarke for {receiver.name} printed"}
     )
 
 
