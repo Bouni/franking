@@ -3,6 +3,7 @@
     <v-card class="mb-4" variant="flat">
       <v-card-text class="d-flex flex-wrap align-center ga-3">
         <SendcloudOutstanding />
+        <Internetmarke />
 
         <v-btn
           color="primary"
@@ -365,6 +366,7 @@ import { useDisplay } from "vuetify";
 import paypalIcon from "@/assets/PayPal.svg";
 import sparkasseIcon from "@/assets/Sparkasse.svg";
 import ExtraLabels from "@/components/ExtraLabels.vue";
+import Internetmarke from "@/components/Internetmarke.vue";
 import InvoiceActions from "@/components/InvoiceActions.vue";
 import InvoiceCard from "@/components/InvoiceCard.vue";
 import SendcloudOutstanding from "@/components/SendcloudOutstanding.vue";

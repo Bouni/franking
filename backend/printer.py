@@ -14,8 +14,12 @@ load_dotenv()
 
 MFC_IP = os.getenv("MFC_IP", default="192.168.88.21")
 QL1110_IP = os.getenv("QL1110_IP", default="")
+QL710_IP = os.getenv("QL710_IP", default="192.168.88.13")
 # Margin around die-cut labels in dots (300 dpi, 36 dots ~ 3mm)
 DIE_CUT_MARGIN = int(os.getenv("DIE_CUT_MARGIN", default="36"))
+# Placeholder sizes in pixels
+SHIPPING_LABEL_SIZE = (1200, 1822)
+INTERNETMARKE_SIZE = (1500, 413)
 
 
 class BrotherMFC:
@@ -98,9 +102,15 @@ def print_shipping_label(path: Path) -> bool:
     return BrotherQL().print_label(path)
 
 
-def debug_label(path: Path, lines: list[str]):
+def print_internetmarke(path: Path) -> bool:
+    # Internetmarke on DK-22225 (38mm endless)
+    return BrotherQL("QL-710W", QL710_IP, "38", rotate="90").print_label(path)
+
+
+def debug_label(
+    path: Path, lines: list[str], size: tuple[int, int] = SHIPPING_LABEL_SIZE
+):
     """Placeholder label for dry runs, so it can't be mistaken for a real one"""
-    size = (1200, 1822)
     image = Image.new("RGB", size, "white")
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, size[0] - 1, size[1] - 1), outline="black", width=12)
