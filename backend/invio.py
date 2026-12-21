@@ -32,6 +32,8 @@ class InvioDB:
             self._conn = None
 
     async def query_invoices(self):
+        # json() around the subqueries is required: since SQLite 3.55 their
+        # result is plain text, which json_object would embed as a string
         sql = """
             SELECT json_object(
            'id', i.id,
@@ -53,7 +55,7 @@ class InvioDB:
           'updatedAt', i.updated_at,
           'pricesIncludeTax', i.prices_include_tax,
           'roundingMode', i.rounding_mode,
-          'customer', (
+          'customer', json((
             SELECT json_object(
               'id', c.id,
               'name', c.name,
@@ -68,8 +70,8 @@ class InvioDB:
               'customerNumber', c.customer_number
             )
             FROM customers c WHERE c.id = i.customer_id
-          ),
-          'items', (
+          )),
+          'items', json((
             SELECT json_group_array(json_object(
               'id', it.id,
               'invoiceId', it.invoice_id,
@@ -84,8 +86,8 @@ class InvioDB:
             ))
             FROM invoice_items it WHERE it.invoice_id = i.id
             ORDER BY it.sort_order
-          ),
-          'taxes', (
+          )),
+          'taxes', json((
             SELECT json_group_array(json_object(
               'id', t.id,
               'invoiceId', t.invoice_id,
@@ -95,8 +97,8 @@ class InvioDB:
               'taxAmount', t.tax_amount
             ))
             FROM invoice_taxes t WHERE t.invoice_id = i.id
-          ),
-          'statusHistory', (
+          )),
+          'statusHistory', json((
             SELECT json_group_array(json_object(
               'id', h.id,
               'invoiceId', h.invoice_id,
@@ -106,7 +108,7 @@ class InvioDB:
             ))
             FROM invoice_status_history h WHERE h.invoice_id = i.id
             ORDER BY h.changed_at
-          )
+          ))
         ) AS invoice_json
         FROM invoices i
         ORDER BY i.created_at DESC;
